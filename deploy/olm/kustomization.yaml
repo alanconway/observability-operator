@@ -12,7 +12,7 @@ resources:
 
 images:
 - name: observability-operator
-  newName: observability-operator
+  newName: quay.io/alanconway/observability-operator
   newTag: 1.6.0
 
 patches:

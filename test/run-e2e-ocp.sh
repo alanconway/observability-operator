@@ -12,14 +12,25 @@ declare -r PROJECT_ROOT
 source "$PROJECT_ROOT/test/lib/utils.bash"
 
 # NOTE: openshift-operators is the namespace used in subscription.yaml to install
-# obo, so this is harded coded for the test as well.
-declare -r OPERATORS_NS="openshift-operators"
+# obo, so this is the default for the test as well. It can be overridden by
+# setting the COO_NAMESPACE environment variable.
+declare OPERATORS_NS="${COO_NAMESPACE:-openshift-operators}"
+declare -r OPERATORS_NS
+
+# Renders hack/olm/subscription.yaml with the namespace and the
+# operators.coreos.com label rewritten to $OPERATORS_NS.
+subscription_manifest() {
+  sed -e "s/^  namespace: .*/  namespace: ${OPERATORS_NS}/" \
+    -e "s|operators.coreos.com/observability-operator.openshift-operators|operators.coreos.com/observability-operator.${OPERATORS_NS}|" \
+    ./hack/olm/subscription.yaml
+}
 
 ### Configuration
 declare NO_INSTALL=false
 declare NO_UNINSTALL=false
 declare SHOW_USAGE=false
 declare POSTPONE_RESTORATION=""
+declare RUN_REGEX=""
 
 cleanup() {
 	# skip cleanup if user requested help
@@ -29,8 +40,25 @@ cleanup() {
 	return 0
 }
 
+# Ensures an OperatorGroup exists in $OPERATORS_NS so that OLM can create
+# installplans for the subscription. Openshift-operators has a global one
+# already, custom namespaces do not.
+ensure_operator_group() {
+	if oc -n "$OPERATORS_NS" get operatorgroup.operators.coreos.com -o name | grep -q .; then
+		return 0
+	fi
+	cat <<-EOF | oc apply -f -
+		apiVersion: operators.coreos.com/v1
+		kind: OperatorGroup
+		metadata:
+		  name: observability-operator-e2e
+		  namespace: ${OPERATORS_NS}
+		spec: {}
+		EOF
+}
+
 install_obo() {
-	header "Install Observability Operator"
+	header "Install Observability Operator in $OPERATORS_NS"
 
 	$NO_INSTALL && {
 		skip "installation of Observability Operator"
@@ -40,8 +68,11 @@ install_obo() {
 	# NOTE: catalog-src is added to "openshift-marketplace" namespace
 	oc apply -f ./hack/olm/catalog-src.yaml
 
-	# NOTE: obo gets installed to "openshift-operators" namespace
-	oc apply -f ./hack/olm/subscription.yaml
+	# NOTE: the subscription manifest is rewritten into $OPERATORS_NS, which can
+	# be overridden via COO_NAMESPACE.
+	subscription_manifest | oc apply -f -
+
+	ensure_operator_group
 
 	oc -n "$OPERATORS_NS" wait --for=condition=CatalogSourcesUnhealthy=False \
 		subscription.operators.coreos.com observability-operator --timeout=60s
@@ -103,7 +134,7 @@ delete_obo() {
   oc delete -n "$OPERATORS_NS" installplan,subscriptions \
    -l operators.coreos.com/observability-operator."$OPERATORS_NS"= || true
 
-  oc delete -f hack/olm/subscription.yaml || true
+  subscription_manifest | oc delete -f - || true
   oc delete -f hack/olm/catalog-src.yaml || true
   oc delete crds "$(oc api-resources --api-group=monitoring.rhobs -o name)"
   ok "Observability operator uninstalled"
@@ -130,6 +161,11 @@ parse_args() {
 			POSTPONE_RESTORATION=$1
 			shift
 			;;
+		--run)
+			shift
+			RUN_REGEX=$1
+			shift
+			;;
 		*) return 1 ;; # show usage on everything else
 		esac
 	done
@@ -154,6 +190,8 @@ print_usage() {
 		  --postpone-restoration DURATION
 		                     delay operator Subscription restoration after uninstall
 		                     tests (e.g. 10m) to allow manual cluster inspection
+		--run REGEX        regex to limit which tests are run. See go help testflag -run entry
+		                   for details
 	EOF_HELP
 
 	echo -e "$help"
@@ -173,6 +211,7 @@ main() {
 	local -i ret=0
 	local -a extra_args=()
 	[[ -n "$POSTPONE_RESTORATION" ]] && extra_args+=(--postpone-restoration "$POSTPONE_RESTORATION")
+	[[ -n "$RUN_REGEX" ]] && extra_args+=(--run "$RUN_REGEX")
 	# Increase test timeout when running on OpenShift because more tests are
 	# executed.
 	export TEST_TIMEOUT="${TEST_TIMEOUT:-30m}"

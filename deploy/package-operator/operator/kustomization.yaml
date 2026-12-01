@@ -3,7 +3,7 @@ kind: Kustomization
 namespace: observability-operator
 images:
 - name: observability-operator
-  newName: observability-operator
+  newName: quay.io/alanconway/observability-operator
   newTag: 1.6.0
 commonAnnotations:
   package-operator.run/phase: operator

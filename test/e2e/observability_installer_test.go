@@ -42,6 +42,7 @@ func TestObservabilityInstallerController(t *testing.T) {
 	assertCRDExists(t, "observabilityinstallers.observability.openshift.io")
 
 	t.Run("ObservabilityInstallerTracing", testObservabilityInstallerTracing)
+	t.Run("ObservabilityInstallerLogging", testObservabilityInstallerLogging)
 	t.Run("ObservabilityInstallerEmptySpec", testObservabilityInstallerEmptySpec)
 }
 
@@ -49,18 +50,7 @@ func testObservabilityInstallerTracing(t *testing.T) {
 	f.DumpOnFailure(t, f.DebugNamespaces(f.OperatorNamespace, "tracing-observability"))
 	ctx := context.Background()
 
-	// The ObservabilityInstaller installs operators via subscriptions,
-	// therefore it is necessary to change the COO subscription to Automatic approval
-	subs := &olmv1alpha1.SubscriptionList{}
-	errSubs := f.K8sClient.List(ctx, subs, &client.ListOptions{
-		Namespace: f.OperatorNamespace,
-	})
-	require.NoError(t, errSubs)
-	for _, sub := range subs.Items {
-		sub.Spec.InstallPlanApproval = olmv1alpha1.ApprovalAutomatic
-		err := f.K8sClient.Update(ctx, &sub)
-		require.NoError(t, err)
-	}
+	approveSubscriptionsAutomatically(t)
 
 	for _, doc := range strings.Split(seaweedfsManifests, "---") {
 		if strings.TrimSpace(doc) == "" {
@@ -414,6 +404,20 @@ func TestObservabilityInstallerValidation(t *testing.T) {
 				assert.ErrorContains(t, err, "Storage configuration is required when tracing is enabled")
 			}
 		})
+	}
+}
+
+// approveSubscriptionsAutomatically sets Automatic install plan approval on
+// the subscriptions in the operator namespace. The ObservabilityInstaller
+// installs operators via subscriptions in the same namespace, and OLM approves
+// install plans per namespace.
+func approveSubscriptionsAutomatically(t *testing.T) {
+	ctx := context.Background()
+	subs := &olmv1alpha1.SubscriptionList{}
+	require.NoError(t, f.K8sClient.List(ctx, subs, client.InNamespace(f.OperatorNamespace)))
+	for _, sub := range subs.Items {
+		sub.Spec.InstallPlanApproval = olmv1alpha1.ApprovalAutomatic
+		require.NoError(t, f.K8sClient.Update(ctx, &sub))
 	}
 }
 
