@@ -372,19 +372,15 @@ func TestGetReconcilers(t *testing.T) {
 				OpenTelemetryOperator: OperatorInstallConfig{
 					Namespace:          "operators",
 					PackageName:        "otel",
-					StartingCSV:        "otel",
-					Channel:            "stable",
 					EquivalentPackages: []string{"opentelemetry-operator"},
 				},
 				TempoOperator: OperatorInstallConfig{
 					Namespace:          "operators",
 					PackageName:        "tempo",
-					StartingCSV:        "tempo",
-					Channel:            "stable",
 					EquivalentPackages: []string{"tempo-operator"},
 				},
-				LokiOperator:           OperatorInstallConfig{Namespace: "operators", PackageName: "loki-operator", Channel: "stable-6.5"},
-				ClusterLoggingOperator: OperatorInstallConfig{Namespace: "operators", PackageName: "cluster-logging", Channel: "stable-6.5"},
+				LokiOperator:           OperatorInstallConfig{Namespace: "operators", PackageName: "loki-operator"},
+				ClusterLoggingOperator: OperatorInstallConfig{Namespace: "operators", PackageName: "cluster-logging"},
 			}), operatorsStatus{
 				subs: test.installedSubscriptions,
 			}, []obsv1alpha1.ObservabilityInstaller{*test.instance})

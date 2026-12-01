@@ -65,6 +65,14 @@ spec:
               key: access_key_secret
 ```
 
+### Operator channels
+
+COO subscribes to operators from the `redhat-operators` catalog without a
+channel, so OLM uses each package's default channel. The channel is resolved
+when COO creates the subscription and is not changed afterwards: upgrades
+within the channel are automatic, but COO does not move an existing
+subscription to a newer channel when the catalog's default changes.
+
 ### Deploy Without Installing Operators
 
 The following CR deploys the tracing instance but does not install operators. Users are responsible for ensuring compatible operators are installed.
